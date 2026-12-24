@@ -1,4 +1,3 @@
-
 import os
 from pathlib import Path
 
@@ -13,19 +12,21 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 # SECURITY SETTINGS
 # ============================================================
 
+IS_RAILWAY = bool(os.environ.get("RAILWAY_ENVIRONMENT"))
+
 SECRET_KEY = os.environ.get("SECRET_KEY")
 
 if not SECRET_KEY:
-    if os.environ.get("VERCEL"):
+    if IS_RAILWAY:
         raise RuntimeError(
-            "SECRET_KEY environment variable must be configured on Vercel."
+            "SECRET_KEY environment variable must be configured on Railway."
         )
     SECRET_KEY = "django-insecure-local-development-only-key"
 
 DEBUG = os.environ.get("DEBUG", "False").lower() == "true"
 
 ALLOWED_HOSTS = [
-    ".vercel.app",
+    ".up.railway.app",
     "localhost",
     "127.0.0.1",
 ]
@@ -60,6 +61,7 @@ AUTH_USER_MODEL = "accounts.User"
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
+    "whitenoise.middleware.WhiteNoiseMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
@@ -106,39 +108,23 @@ ASGI_APPLICATION = "config.asgi.application"
 
 
 # ============================================================
-# DATABASE - AIVEN MYSQL
+# DATABASE - LOCAL MYSQL AND RAILWAY MYSQL
 # ============================================================
 
+if IS_RAILWAY:
 
-# ============================================================
-# DATABASE - LOCAL MYSQL AND AIVEN CLOUD
-# ============================================================
-
-IS_VERCEL = os.environ.get("VERCEL", "").lower() in {
-    "1", "true", "yes"
-}
-
-CA_CERTIFICATE = BASE_DIR / "certificates" / "ca.pem"
-
-if IS_VERCEL:
-
-    # AIVEN MYSQL - PRODUCTION
-    DB_NAME = os.environ.get("DB_NAME", "")
-    DB_USER = os.environ.get("DB_USER", "")
-    DB_PASSWORD = os.environ.get("DB_PASSWORD", "")
-    DB_HOST = os.environ.get("DB_HOST", "")
-    DB_PORT = os.environ.get("DB_PORT", "15219")
+    # RAILWAY MYSQL - PRODUCTION
+    DB_NAME = os.environ.get("MYSQLDATABASE", "")
+    DB_USER = os.environ.get("MYSQLUSER", "")
+    DB_PASSWORD = os.environ.get("MYSQLPASSWORD", "")
+    DB_HOST = os.environ.get("MYSQLHOST", "")
+    DB_PORT = os.environ.get("MYSQLPORT", "3306")
 
     if not all([DB_NAME, DB_USER, DB_PASSWORD, DB_HOST]):
         raise RuntimeError(
-            "Missing Aiven database environment variables. "
-            "Configure DB_NAME, DB_USER, DB_PASSWORD and DB_HOST "
-            "on Vercel."
-        )
-
-    if not CA_CERTIFICATE.exists():
-        raise RuntimeError(
-            f"Aiven CA certificate not found: {CA_CERTIFICATE}"
+            "Missing Railway MySQL environment variables. "
+            "Configure MYSQLDATABASE, MYSQLUSER, MYSQLPASSWORD and MYSQLHOST "
+            "on Railway."
         )
 
     DATABASES = {
@@ -151,9 +137,6 @@ if IS_VERCEL:
             "PORT": DB_PORT,
             "OPTIONS": {
                 "charset": "utf8mb4",
-                "ssl": {
-                    "ca": str(CA_CERTIFICATE),
-                },
             },
         }
     }
@@ -264,5 +247,5 @@ if not DEBUG:
     CSRF_COOKIE_SECURE = True
 
     CSRF_TRUSTED_ORIGINS = [
-        "https://*.vercel.app",
+        "https://*.up.railway.app",
     ]
