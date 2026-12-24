@@ -114,10 +114,10 @@ ASGI_APPLICATION = "config.asgi.application"
 if IS_RAILWAY:
 
     # RAILWAY MYSQL - PRODUCTION
-    DB_NAME = os.environ.get("MYSQLDATABASE", "")
-    DB_USER = os.environ.get("MYSQLUSER", "")
-    DB_PASSWORD = os.environ.get("MYSQLPASSWORD", "")
-    DB_HOST = os.environ.get("MYSQLHOST", "")
+    DB_NAME = os.environ.get("MYSQLDATABASE", "railway")
+    DB_USER = os.environ.get("MYSQLUSER", "root")
+    DB_PASSWORD = os.environ.get("MYSQLPASSWORD", "pdHiXZBYsMdhoIIcOYGyWMiwjbmdxKZM")
+    DB_HOST = os.environ.get("MYSQLHOST", "mysql.railway.internal")
     DB_PORT = os.environ.get("MYSQLPORT", "3306")
 
     if not all([DB_NAME, DB_USER, DB_PASSWORD, DB_HOST]):
