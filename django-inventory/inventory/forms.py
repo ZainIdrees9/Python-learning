@@ -1,5 +1,5 @@
-from django import forms
 
+from django import forms
 from .models import (
     Product,
     Supplier,
@@ -38,7 +38,7 @@ class ProductForm(forms.ModelForm):
 
             'Barcode': forms.TextInput(attrs={
                 'class': 'form-control',
-                'placeholder': 'Enter barcode',
+                'placeholder': 'Leave empty to generate automatically',
             }),
 
             'CostPrice': forms.NumberInput(attrs={
@@ -74,6 +74,40 @@ class ProductForm(forms.ModelForm):
                 'class': 'form-select',
             }),
         }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+
+        # Existing product: barcode cannot be changed.
+        if self.instance and self.instance.pk:
+            self.fields['Barcode'].disabled = True
+            self.fields['Barcode'].help_text = (
+                'This barcode is permanently assigned to this product.'
+            )
+        else:
+            self.fields['Barcode'].required = False
+
+    def clean_Barcode(self):
+        barcode_value = self.cleaned_data.get('Barcode')
+
+        if barcode_value:
+            barcode_value = barcode_value.strip()
+
+            existing = Product.objects.filter(
+                Barcode=barcode_value
+            )
+
+            if self.instance and self.instance.pk:
+                existing = existing.exclude(
+                    pk=self.instance.pk
+                )
+
+            if existing.exists():
+                raise forms.ValidationError(
+                    'This barcode is already assigned to another product.'
+                )
+
+        return barcode_value or None
 
 
 # ============================================================
@@ -180,7 +214,6 @@ class StockEntryDetailForm(forms.ModelForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
 
-        # Only active products can receive new stock
         self.fields['Product'].queryset = (
             Product.objects
             .filter(Status='Active')
@@ -292,7 +325,6 @@ class SaleDetailForm(forms.ModelForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
 
-        # Only active products can be sold
         self.fields['Product'].queryset = (
             Product.objects
             .filter(Status='Active')

@@ -1,19 +1,17 @@
+
 {% extends 'base.html' %}
 
 {% block title %}Create Sale{% endblock %}
 
 {% block extra_css %}
 <style>
-    /* Main page */
     .create-sale-page {
         font-size: 0.9rem;
         color: #334155;
         width: 93%;
         margin: auto;
-
     }
 
-    /* Page heading */
     .create-sale-page .page-header {
         display: flex;
         justify-content: space-between;
@@ -36,7 +34,6 @@
         margin-bottom: 0;
     }
 
-    /* Cards */
     .create-sale-page .card {
         border: 1px solid #e2e8f0;
         border-radius: 9px;
@@ -58,7 +55,6 @@
         padding: 15px;
     }
 
-    /* Labels */
     .create-sale-page label,
     .create-sale-page .form-label {
         display: block;
@@ -68,7 +64,6 @@
         margin-bottom: 5px;
     }
 
-    /* Inputs and dropdowns */
     .create-sale-page .form-control,
     .create-sale-page .form-select {
         width: 100%;
@@ -86,14 +81,12 @@
         box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.12);
     }
 
-    /* Remarks textarea */
     .create-sale-page textarea.form-control {
         height: 65px;
         min-height: 65px;
         resize: vertical;
     }
 
-    /* Product rows */
     .create-sale-page .product-form {
         position: relative;
         padding: 12px;
@@ -111,12 +104,43 @@
         row-gap: 10px;
     }
 
-    /* Selling price field */
     .create-sale-page .selling-price {
         background-color: #f8fafc;
     }
 
-    /* Buttons */
+    /* Barcode scanner panel */
+    .create-sale-page .barcode-scanner-panel {
+        padding: 13px;
+        margin-bottom: 15px;
+        border: 1px solid #bfdbfe;
+        border-radius: 8px;
+        background: #eff6ff;
+    }
+
+    .create-sale-page .scanner-title {
+        color: #1e3a8a;
+        font-weight: 700;
+        margin-bottom: 8px;
+    }
+
+    .create-sale-page .barcode-feedback {
+        min-height: 20px;
+        margin-top: 7px;
+        font-size: 0.84rem;
+    }
+
+    .create-sale-page .barcode-feedback.success {
+        color: #15803d;
+    }
+
+    .create-sale-page .barcode-feedback.error {
+        color: #dc2626;
+    }
+
+    .create-sale-page .barcode-feedback.info {
+        color: #475569;
+    }
+
     .create-sale-page .btn {
         font-size: 0.88rem;
         font-weight: 500;
@@ -132,6 +156,11 @@
     .create-sale-page .btn-primary:hover {
         background-color: #1d4ed8;
         border-color: #1d4ed8;
+    }
+
+    .create-sale-page .btn-primary:disabled {
+        opacity: 0.65;
+        cursor: not-allowed;
     }
 
     .create-sale-page .btn-secondary {
@@ -152,7 +181,6 @@
         padding: 6px 10px;
     }
 
-    /* Delete checkbox */
     .create-sale-page .delete-field {
         display: flex;
         align-items: center;
@@ -172,7 +200,6 @@
         cursor: pointer;
     }
 
-    /* Error messages */
     .create-sale-page .alert {
         font-size: 0.88rem;
         padding: 10px 14px;
@@ -191,7 +218,6 @@
         margin: 4px 0;
     }
 
-    /* Form action buttons */
     .create-sale-page .form-actions {
         display: flex;
         justify-content: flex-end;
@@ -201,7 +227,6 @@
         margin-top: 16px;
     }
 
-    /* Tablet and mobile */
     @media (max-width: 767.98px) {
         .create-sale-page {
             padding: 10px;
@@ -353,6 +378,44 @@
             </div>
 
             <div class="card-body">
+
+                <!-- Barcode Scanner -->
+                <div class="barcode-scanner-panel">
+                    <div class="scanner-title">
+                        <i class="bi bi-upc-scan me-2"></i>
+                        Scan Product Barcode
+                    </div>
+
+                    <div class="row g-2 align-items-end">
+                        <div class="col-12 col-md-9">
+                            <label for="barcodeInput" class="form-label">
+                                Barcode
+                            </label>
+
+                            <input type="text"
+                                   id="barcodeInput"
+                                   class="form-control"
+                                   placeholder="Scan or type barcode and press Enter"
+                                   autocomplete="off">
+                        </div>
+
+                        <div class="col-12 col-md-3">
+                            <button type="button"
+                                    id="barcodeScanBtn"
+                                    class="btn btn-primary w-100">
+                                <i class="bi bi-search me-1"></i>
+                                Find Product
+                            </button>
+                        </div>
+                    </div>
+
+                    <div id="barcodeFeedback"
+                         class="barcode-feedback info"
+                         role="status"
+                         aria-live="polite">
+                        Ready to scan. Scan a product barcode or enter it manually.
+                    </div>
+                </div>
 
                 {% if detail_formset.non_form_errors %}
                     <div class="alert alert-danger">
@@ -550,31 +613,57 @@
 </div>
 
 <script>
+
 document.addEventListener("DOMContentLoaded", function () {
+
     const productForms = document.getElementById("productForms");
     const addProductBtn = document.getElementById("addProductBtn");
-    const totalFormsInput = document.getElementById("id_details-TOTAL_FORMS");
     const emptyProductForm = document.getElementById("emptyProductForm");
 
-    const priceUrl = "{% url 'inventory:product_price' %}";
+    // Detect Django formset management input dynamically.
+    const totalFormsInput = document.querySelector(
+        'input[name$="-TOTAL_FORMS"]'
+    );
 
-    /*
-     * Fetch the selected product's UnitPrice automatically.
-     */
+    const priceUrl = "{% url 'inventory:product_price' %}";
+    const barcodeUrl = "{% url 'inventory:barcode_lookup' %}";
+
+    const barcodeInput = document.getElementById("barcodeInput");
+    const barcodeScanBtn = document.getElementById("barcodeScanBtn");
+    const barcodeFeedback = document.getElementById("barcodeFeedback");
+
+    // Check required elements.
+    if (
+        !productForms ||
+        !addProductBtn ||
+        !emptyProductForm ||
+        !totalFormsInput ||
+        !barcodeInput ||
+        !barcodeScanBtn ||
+        !barcodeFeedback
+    ) {
+        console.error("Sale form elements could not be initialized.");
+        return;
+    }
+
+    // Display barcode feedback.
+    function showBarcodeFeedback(message, type = "info") {
+        barcodeFeedback.textContent = message;
+        barcodeFeedback.className = "barcode-feedback " + type;
+    }
+
+    // Fetch selected product selling price.
     async function fetchProductPrice(productSelect) {
+
         const productRow = productSelect.closest(".product-form");
 
-        if (!productRow) {
-            return;
-        }
+        if (!productRow) return;
 
         const priceInput = productRow.querySelector(
             'input[name$="-SellingPrice"]'
         );
 
-        if (!priceInput) {
-            return;
-        }
+        if (!priceInput) return;
 
         const productId = productSelect.value;
 
@@ -584,6 +673,7 @@ document.addEventListener("DOMContentLoaded", function () {
         }
 
         try {
+
             const response = await fetch(
                 `${priceUrl}?product_id=${encodeURIComponent(productId)}`,
                 {
@@ -599,31 +689,18 @@ document.addEventListener("DOMContentLoaded", function () {
 
             const data = await response.json();
 
-            if (data.success && data.price !== undefined) {
+            if (data.price !== undefined) {
                 priceInput.value = data.price;
-            } else if (data.price !== undefined) {
-                priceInput.value = data.price;
-            } else {
-                priceInput.value = "";
             }
+
         } catch (error) {
             console.error("Product price error:", error);
         }
     }
 
-    /*
-     * Handle product selection for existing and newly added rows.
-     */
-    productForms.addEventListener("change", function (event) {
-        if (event.target.matches('select[name$="-Product"]')) {
-            fetchProductPrice(event.target);
-        }
-    });
+    // Add a new Django formset row.
+    function addProductRow() {
 
-    /*
-     * Add a new row using Django's empty_form.
-     */
-    addProductBtn.addEventListener("click", function () {
         const formIndex = parseInt(totalFormsInput.value, 10);
 
         const newFormHtml = emptyProductForm.innerHTML.replace(
@@ -632,13 +709,26 @@ document.addEventListener("DOMContentLoaded", function () {
         );
 
         const temporaryContainer = document.createElement("div");
+
         temporaryContainer.innerHTML = newFormHtml.trim();
 
         const newProductRow = temporaryContainer.firstElementChild;
 
+        if (!newProductRow) {
+            throw new Error("Unable to create a new product row.");
+        }
+
         productForms.appendChild(newProductRow);
 
         totalFormsInput.value = formIndex + 1;
+
+        return newProductRow;
+    }
+
+    // Add Product button.
+    addProductBtn.addEventListener("click", function () {
+
+        const newProductRow = addProductRow();
 
         const productSelect = newProductRow.querySelector(
             'select[name$="-Product"]'
@@ -649,22 +739,219 @@ document.addEventListener("DOMContentLoaded", function () {
         }
     });
 
-    /*
-     * Remove a row. Existing database-backed forms are marked for deletion;
-     * newly added forms are removed from the page.
-     */
-    productForms.addEventListener("click", function (event) {
-        const removeButton = event.target.closest(".remove-product-btn");
+    // Handle manual product selection.
+    productForms.addEventListener("change", function (event) {
 
-        if (!removeButton) {
+        if (event.target.matches('select[name$="-Product"]')) {
+            fetchProductPrice(event.target);
+        }
+    });
+
+    // Barcode lookup.
+    async function lookupBarcode() {
+
+        const barcode = barcodeInput.value.trim();
+
+        if (!barcode) {
+
+            showBarcodeFeedback(
+                "Please scan or enter a barcode first.",
+                "error"
+            );
+
+            barcodeInput.focus();
             return;
         }
+
+        barcodeScanBtn.disabled = true;
+
+        showBarcodeFeedback("Searching for product...", "info");
+
+        try {
+
+            const response = await fetch(
+                `${barcodeUrl}?barcode=${encodeURIComponent(barcode)}`,
+                {
+                    method: "GET",
+                    headers: {
+                        "X-Requested-With": "XMLHttpRequest"
+                    }
+                }
+            );
+
+            const data = await response.json();
+
+            if (!response.ok || !data.success) {
+                throw new Error(
+                    data.message || "Product was not found."
+                );
+            }
+
+            // Prevent adding products with no available stock.
+            if (Number(data.stock) <= 0) {
+                throw new Error(
+                    `${data.name} is currently out of stock.`
+                );
+            }
+
+            // Find an existing row containing the scanned product.
+            let targetRow = Array.from(
+                productForms.querySelectorAll(".product-form")
+            ).find(function (row) {
+
+                if (row.classList.contains("d-none")) {
+                    return false;
+                }
+
+                const select = row.querySelector(
+                    'select[name$="-Product"]'
+                );
+
+                return select && select.value === String(data.product_id);
+            });
+
+            // If the product is already selected, increase its quantity.
+            if (targetRow) {
+
+                const quantityInput = targetRow.querySelector(
+                    'input[name$="-Quantity"]'
+                );
+
+                if (quantityInput) {
+
+                    const currentQuantity =
+                        parseInt(quantityInput.value, 10) || 0;
+
+                    if (currentQuantity + 1 > Number(data.stock)) {
+                        throw new Error(
+                            `Only ${data.stock} units of ${data.name} are available.`
+                        );
+                    }
+
+                    quantityInput.value = currentQuantity + 1;
+                }
+
+            } else {
+
+                // Otherwise find an empty product row.
+                targetRow = Array.from(
+                    productForms.querySelectorAll(".product-form")
+                ).find(function (row) {
+
+                    if (row.classList.contains("d-none")) {
+                        return false;
+                    }
+
+                    const select = row.querySelector(
+                        'select[name$="-Product"]'
+                    );
+
+                    return select && !select.value;
+                });
+
+                // Create a new row if necessary.
+                if (!targetRow) {
+                    targetRow = addProductRow();
+                }
+
+                const productSelect = targetRow.querySelector(
+                    'select[name$="-Product"]'
+                );
+
+                const quantityInput = targetRow.querySelector(
+                    'input[name$="-Quantity"]'
+                );
+
+                const priceInput = targetRow.querySelector(
+                    'input[name$="-SellingPrice"]'
+                );
+
+                if (!productSelect) {
+                    throw new Error(
+                        "The product dropdown could not be found."
+                    );
+                }
+
+                const productId = String(data.product_id);
+
+                let matchingOption = Array.from(
+                    productSelect.options
+                ).find(function (option) {
+                    return option.value === productId;
+                });
+
+                // Add the option if it is missing.
+                if (!matchingOption) {
+
+                    matchingOption = new Option(
+                        data.name + " (" + data.barcode + ")",
+                        productId,
+                        true,
+                        true
+                    );
+
+                    productSelect.add(matchingOption);
+                }
+
+                productSelect.value = productId;
+
+                productSelect.dispatchEvent(
+                    new Event("change", { bubbles: true })
+                );
+
+                if (priceInput && data.price !== undefined) {
+                    priceInput.value = data.price;
+                }
+
+                if (quantityInput) {
+                    quantityInput.value = 1;
+                }
+            }
+
+            showBarcodeFeedback(
+                `${data.name} added successfully. Available stock: ${data.stock}.`,
+                "success"
+            );
+
+            barcodeInput.value = "";
+            barcodeInput.focus();
+
+        } catch (error) {
+
+            showBarcodeFeedback(error.message, "error");
+
+            barcodeInput.select();
+
+        } finally {
+
+            barcodeScanBtn.disabled = false;
+        }
+    }
+
+    // Find Product button.
+    barcodeScanBtn.addEventListener("click", lookupBarcode);
+
+    // USB barcode scanners normally send Enter after scanning.
+    barcodeInput.addEventListener("keydown", function (event) {
+
+        if (event.key === "Enter") {
+            event.preventDefault();
+            lookupBarcode();
+        }
+    });
+
+    // Remove product row.
+    productForms.addEventListener("click", function (event) {
+
+        const removeButton = event.target.closest(
+            ".remove-product-btn"
+        );
+
+        if (!removeButton) return;
 
         const productRow = removeButton.closest(".product-form");
 
-        if (!productRow) {
-            return;
-        }
+        if (!productRow) return;
 
         const deleteInput = productRow.querySelector(
             'input[name$="-DELETE"]'
@@ -675,23 +962,32 @@ document.addEventListener("DOMContentLoaded", function () {
         );
 
         if (deleteInput && idInput && idInput.value) {
+
+            // Existing database-backed row.
             deleteInput.checked = true;
             productRow.classList.add("d-none");
+
         } else {
+
+            // Newly added row.
             productRow.remove();
         }
     });
 
-    /*
-     * Populate prices for products already selected on page load.
-     */
-    productForms.querySelectorAll('select[name$="-Product"]').forEach(
-        function (productSelect) {
-            if (productSelect.value) {
-                fetchProductPrice(productSelect);
-            }
+    // Populate prices for existing selected products.
+    productForms.querySelectorAll(
+        'select[name$="-Product"]'
+    ).forEach(function (productSelect) {
+
+        if (productSelect.value) {
+            fetchProductPrice(productSelect);
         }
-    );
+    });
+
+    // Focus barcode field when page loads.
+    barcodeInput.focus();
+
 });
+
 </script>
 {% endblock %}

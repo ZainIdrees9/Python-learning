@@ -1,23 +1,21 @@
+
 import os
 import shutil
 import subprocess
 import tempfile
+import uuid
+import calendar
 
-from datetime import datetime
+from datetime import datetime, time, timedelta
 
 from django.conf import settings
 from django.contrib.auth.decorators import login_required, user_passes_test
-from django.http import HttpResponse
+from django.db import transaction
+from django.db.models import Sum, Count, Q
+from django.http import HttpResponse, JsonResponse, HttpResponseNotAllowed
+from django.shortcuts import render, redirect, get_object_or_404
+from django.utils import timezone
 
-
-from django.http import JsonResponse
-from django.contrib.auth.decorators import login_required, user_passes_test
-from django.shortcuts import get_object_or_404
-from .models import Product
-
-
-from django.http import HttpResponse
-from django.shortcuts import render
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import getSampleStyleSheet
@@ -29,15 +27,6 @@ from reportlab.platypus import (
     Table,
     TableStyle,
 )
-
-from django.contrib.auth.decorators import login_required, user_passes_test
-from django.db import transaction
-from django.db.models import Sum, Count, Q
-from django.shortcuts import render, redirect, get_object_or_404
-from django.utils import timezone
-
-from datetime import datetime, time, timedelta
-import calendar
 
 from .models import (
     Category,
@@ -64,6 +53,7 @@ from .forms import (
 )
 
 from .utils import log_activity
+
 
 
 # ============================================================
@@ -185,9 +175,88 @@ def product_list(request):
     )
 
 
+
+# ============================================================
+# BARCODE GENERATION
+# ============================================================
+
+def generate_unique_barcode():
+
+    while True:
+
+        barcode_value = uuid.uuid4().hex[:12].upper()
+
+        if not Product.objects.filter(
+            Barcode=barcode_value
+        ).exists():
+
+            return barcode_value
+
+
+
+# ============================================================
+# BARCODE LOOKUP
+# ADMIN + MANAGER + SALESMAN
+# Used by the sales form to find a product by scanned barcode.
+# ============================================================
+
+@login_required(login_url='/')
+@user_passes_test(is_sales_access, login_url='/')
+def barcode_lookup(request):
+
+    if request.method != 'GET':
+        return JsonResponse(
+            {
+                'success': False,
+                'message': 'Only GET requests are allowed.'
+            },
+            status=405
+        )
+
+    barcode_value = request.GET.get('barcode', '').strip()
+
+    if not barcode_value:
+        return JsonResponse(
+            {
+                'success': False,
+                'message': 'Please provide a barcode.'
+            },
+            status=400
+        )
+
+    product = (
+        Product.objects
+        .filter(
+            Barcode=barcode_value,
+            Status='Active'
+        )
+        .first()
+    )
+
+    if not product:
+        return JsonResponse(
+            {
+                'success': False,
+                'message': 'No active product was found for this barcode.'
+            },
+            status=404
+        )
+
+    return JsonResponse(
+        {
+            'success': True,
+            'product_id': product.ProductId,
+            'name': product.Name,
+            'barcode': product.Barcode,
+            'price': str(product.UnitPrice),
+            'stock': product.CurrentStock,
+        }
+    )
+
+
+
 # ============================================================
 # PRODUCT CREATE
-# FR10.3 ACTIVITY LOG
 # ============================================================
 
 @login_required(login_url='/')
@@ -196,27 +265,28 @@ def product_create(request):
 
     if request.method == 'POST':
 
-        form = ProductForm(
-            request.POST
-        )
+        form = ProductForm(request.POST)
 
         if form.is_valid():
 
-            product = form.save()
+            product = form.save(commit=False)
+
+            if not product.Barcode:
+                product.Barcode = generate_unique_barcode()
+
+            product.save()
 
             log_activity(
                 request,
                 action='Product Added',
                 module='Inventory',
                 description=(
-                    f'Product "{product.Name}" '
-                    f'was added.'
+                    f'Product "{product.Name}" was added. '
+                    f'Barcode: {product.Barcode}.'
                 )
             )
 
-            return redirect(
-                'inventory:product_list'
-            )
+            return redirect('inventory:product_list')
 
     else:
 
@@ -233,9 +303,10 @@ def product_create(request):
     )
 
 
+
+
 # ============================================================
 # PRODUCT EDIT
-# FR10.3 ACTIVITY LOG
 # ============================================================
 
 @login_required(login_url='/')
@@ -263,20 +334,16 @@ def product_edit(request, ProductId):
                 action='Product Updated',
                 module='Inventory',
                 description=(
-                    f'Product "{product.Name}" '
-                    f'was updated.'
+                    f'Product "{product.Name}" was updated. '
+                    f'Barcode: {product.Barcode}.'
                 )
             )
 
-            return redirect(
-                'inventory:product_list'
-            )
+            return redirect('inventory:product_list')
 
     else:
 
-        form = ProductForm(
-            instance=product
-        )
+        form = ProductForm(instance=product)
 
     return render(
         request,
